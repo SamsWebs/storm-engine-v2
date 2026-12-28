@@ -331,6 +331,25 @@ Describe(NetSnapshotSpec) {
       Assert::That(snap.AddItem(1, 1, bigger, 3),
                    Equals(false)); // no silent corruption
     };
+    // The difference of two int32_t need not fit in one. Both ends add and
+    // subtract modulo 2^32; under -fsanitize=signed-integer-overflow this spec
+    // is the one that reports it.
+    It(should_round_trip_a_difference_that_does_not_fit) {
+      const int32_t low[2] = {INT32_MIN, INT32_MAX};
+      const int32_t high[2] = {INT32_MAX, INT32_MIN};
+      NetSnapshot from, to;
+      from.AddItem(1, 1, low, 2);
+      from.Finish();
+      to.AddItem(1, 1, high, 2);
+      to.Finish();
+      uint8_t delta[256];
+      const int size = NetSnapshotDelta::Create(from, to, delta, sizeof delta);
+      Assert::That(size > 0, IsTrue());
+      NetSnapshot out;
+      Assert::That(NetSnapshotDelta::Apply(from, delta, size, out), IsTrue());
+      Assert::That(out.Crc(), Equals(to.Crc()));
+    };
+
     It(should_estimate_size_bounds) {
       NetSnapshot from;
       AddSkater(from, 1, 10, 20, 100);

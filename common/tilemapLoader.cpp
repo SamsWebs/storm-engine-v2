@@ -104,6 +104,12 @@ void TileMapLoader::loadFilemapCSV(const std::string &fileMap) {
 // and all five animation fields were parsed purely to advance the stream and
 // then dropped, because Tile had nowhere to put them.
 //
+// The optional collider and animation tails are checked field-by-field, and a
+// record that claims one and then ends early is reported rather than pushed
+// with its dimensions left at zero. A clean EOF after a complete record is
+// still a normal end of file, not an error -- the last record may legitimately
+// omit its animation flag. All of that moved to TileRecordReader; see the note
+// at its call site below.
 void TileMapLoader::loadFilemapEditor(const std::string &fileMap) {
   std::ifstream fmap{fileMap};
   if (!fmap.is_open()) {
@@ -111,51 +117,79 @@ void TileMapLoader::loadFilemapEditor(const std::string &fileMap) {
     return;
   }
 
-  std::string group, assetId;
-  int tileW, tileH, srcX, srcY, zIndex;
-  float worldX, worldY, scaleX, scaleY;
-  int colliderFlag, animatedFlag;
+  // The version header, read from THIS stream so the records that follow start
+  // after it — reading it from a second open of the same file leaves the parser
+  // looking at "storm-map" as the first group name, and every versioned map
+  // loads zero tiles.
+  //
+  // A map written by a newer engine is refused here rather than half-read:
+  // half-reading produces a level that renders and is wrong, which is the worst
+  // outcome available, because nothing about it looks broken. A map with NO
+  // header is version 1 and loads unchanged, which is what keeps every map
+  // written before the header existed working.
+  const TileMapVersion version = ReadTileMapVersion(fmap);
+  const std::string refusal = TileMapVersionRefusal(version, fileMap);
+  if (!refusal.empty()) {
+    logger.Err(refusal);
+    return;
+  }
 
-  while (fmap >> group >> assetId >> tileW >> tileH >> srcX >> srcY >> zIndex >>
-         worldX >> worldY >> scaleX >> scaleY >> colliderFlag) {
+  // The record parsing is NOT here any more. It lives in
+  // <stormengine2/tilemapFormat.h> as TileRecordReader, because it used to be
+  // written by hand TWICE -- once here and once in the editor's FileLoader --
+  // and the editor's copy is a separate binary that ships separately, which is
+  // how the two drifted.
+  //
+  // TileRecordReader is also the only thing here that knows about the optional
+  // animation flag and the one-token pushback that separates "this record
+  // omitted its flag" from "the file ended". Both are spec'd there; neither was
+  // observable here.
+  TileRecordReader reader(fmap);
 
-    int colW = 0, colH = 0;
-    float offX = 0.0f, offY = 0.0f;
-    if (colliderFlag)
-      fmap >> colW >> colH >> offX >> offY;
-
-    if (!(fmap >> animatedFlag))
-      animatedFlag = 0;
-
-    int numFrames = 1, frameSpeed = 1, frameOffset = 0;
-    bool vertical = true, looped = true;
-    if (animatedFlag) {
-      fmap >> numFrames >> frameSpeed >> vertical >> looped >> frameOffset;
-    }
+  TileRecord record;
+  while (reader.Read(&record)) {
+    const int tileW = record.tileWidth;
+    const std::string &assetId = record.assetId;
 
     // Use the tile size passed to the constructor to derive grid position.
     // If zero (not set), fall back to the tile width from the map line.
     int ts = (tileSize > 0) ? tileSize : tileW;
+    if (ts == 0) {
+      logger.Err("TileMapLoader: '" + fileMap + "': record '" + assetId +
+                 "' has tile width 0 and no constructor tileSize; stopping");
+      return;
+    }
 
     Tile tile;
-    tile.relativePosition = glm::ivec2(static_cast<int>(worldX) / ts,
-                                       static_cast<int>(worldY) / ts);
-    tile.pixelSrcPosition = glm::ivec2(srcX, srcY);
-    tile.scale = glm::vec2(scaleX, scaleY);
-    tile.zIndex = zIndex;
-    tile.assetId = assetId;
-    tile.hasCollider = (colliderFlag != 0);
-    tile.colliderW = colW;
-    tile.colliderH = colH;
-    tile.colliderOffset = glm::vec2(offX, offY);
-    tile.isAnimated = (animatedFlag != 0);
-    tile.numFrames = numFrames;
-    tile.frameSpeedRate = frameSpeed;
-    tile.vertical = vertical;
-    tile.isLooped = looped;
-    tile.frameOffset = frameOffset;
+    tile.relativePosition = glm::ivec2(static_cast<int>(record.worldX) / ts,
+                                       static_cast<int>(record.worldY) / ts);
+    tile.pixelSrcPosition = glm::ivec2(record.srcRectX, record.srcRectY);
+    tile.scale = glm::vec2(record.scaleX, record.scaleY);
+    tile.zIndex = record.zIndex;
+    tile.assetId = record.assetId;
+    tile.hasCollider = record.collider;
+    tile.colliderW = record.colliderWidth;
+    tile.colliderH = record.colliderHeight;
+    tile.colliderOffset =
+        glm::vec2(record.colliderOffsetX, record.colliderOffsetY);
+    tile.isAnimated = record.animated;
+    tile.numFrames = record.numFrames;
+    tile.frameSpeedRate = record.frameSpeed;
+    tile.vertical = record.vertical;
+    tile.isLooped = record.looped;
+    tile.frameOffset = record.frameOffset;
 
     map.push_back(tile);
+  }
+
+  // The reader distinguishes "the map ended" from "the map is damaged", which
+  // this loop cannot do by itself: a failed Read is both. Truncation used to
+  // be reported per-field from three separate places; it is now one report,
+  // and it names the record that was damaged rather than only the field.
+  if (reader.Truncated()) {
+    logger.Err("TileMapLoader: '" + fileMap + "': truncated or malformed " +
+               reader.TruncatedWhat() + " after " + std::to_string(map.size()) +
+               " complete tiles; stopping");
   }
 }
 

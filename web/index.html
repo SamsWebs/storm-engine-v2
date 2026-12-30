@@ -174,6 +174,9 @@ p { margin: 0; }
 
 /* --- the reveal --------------------------------------------------------- */
 .reveal { margin: 0; }
+/* Two figures in the first-look strip stack; .reveal is margin:0, so without
+   this the second frame sits flush against the first caption. */
+.reveal + .reveal { margin-top: 2.75rem; }
 .reveal-frame {
   position: relative;
   border-radius: 6px;
@@ -453,10 +456,10 @@ p { margin: 0; }
         <p class="sub">Inspired by <a href='https://pikuma.com/courses/cpp-2d-game-engine-development' target='_blank'>Gustavo Pezzi's C++ Game Engine Programming course</a>, Storm! Engine v2 is a small, ECS-based 2D engine on SDL2. Twelve games ship with it: eight in the repo plus four standalone. Own them, change them, break them - that's how you learn real C++. You download it, you own it.</p>
 
         <div class="hero-meta">
-          <span class="chip chip-v" data-ver>v2.3.0</span>
+          <span class="chip chip-v" data-ver>v2.8.0</span>
           <span class="chip">C++ / SDL2</span>
           <span class="chip">Linux · Windows · Switch · Android</span>
-          <span class="chip">531 specs</span>
+          <span class="chip">798 specs</span>
           <span class="chip">FREE</span>
         </div>
 
@@ -466,23 +469,37 @@ p { margin: 0; }
         </div>
 
         <div class="install">
-          <pre class="code" id="install-cmd" data-ver><span class="c"># Native Debian-based Linux package</span><br />sudo apt install ./libstormenginev2_2.3.0_amd64.deb</pre>
-          <button class="copy" type="button" data-ver data-copy="sudo apt install ./libstormenginev2_2.3.0_amd64.deb">Copy</button>
+          <pre class="code" id="install-cmd" data-ver><span class="c"># Native Debian-based Linux package</span><br />sudo apt install ./libstormenginev2_2.8.0_amd64.deb</pre>
+          <button class="copy" type="button" data-ver data-copy="sudo apt install ./libstormenginev2_2.8.0_amd64.deb">Copy</button>
         </div>
         <p class="install-note">
           <a href="https://github.com/SamsWebs/storm-engine-v2/releases/latest">Download Linux, Raspberry PI, or Windows packages from the Releases page.</a>
       </div>
 
-      <figure class="reveal">
-        <div class="reveal-frame">
-          <span class="reveal-tag">First look</span>
-          <img src="assets/img/center-ice-hockey.png" width="1920" height="1080" alt="Center Ice Hockey: a top-down pixel-art hockey game, Calgary against Toronto, 13:05 left in the first period, players contesting the puck at centre ice.">
-        </div>
-        <figcaption>
-          Built with Storm! Engine v2, <strong>Center Ice Hockey</strong> drops late September 2026.
-          <span class="reveal-note">Graphics subject to change.</span>
-        </figcaption>
-      </figure>
+      <!-- One grid item holding both figures. Left as siblings they were two
+           grid children, and the second wrapped to row 2, column 1. -->
+      <div class="hero-shots">
+        <figure class="reveal">
+          <div class="reveal-frame">
+            <span class="reveal-tag">Out now</span>
+            <img src="assets/img/center-ice-hockey.png" width="1920" height="1080" alt="Rink Dynasty: a top-down pixel-art hockey game, the green side down 0 - 1 with 16:43 left in the first period, a red forward carrying the puck into the right slot with a defender closing in.">
+          </div>
+          <figcaption>
+            Built with Storm! Engine v2, <strong><a href="https://willsams.itch.io/center-ice-hockey">Rink Dynasty</a></strong> is out now.
+          </figcaption>
+        </figure>
+
+        <figure class="reveal">
+          <div class="reveal-frame">
+            <span class="reveal-tag">In progress</span>
+            <img src="assets/img/total-futbol.png" width="1282" height="719" alt="Total Futbol: a top-down pixel-art football pitch in mown stripes, the red and blue sides contesting the ball on the centre circle, the HUD reading HOME 0 - 1 AWAY.">
+          </div>
+          <figcaption>
+            In the works with Storm! Engine v2, <strong><a href="https://willsams.itch.io/total-futbol">Total Futbol</a></strong> is a top-down football game.
+            <span class="reveal-note">Graphics subject to change.</span>
+          </figcaption>
+        </figure>
+      </div>
     </div>
   </div>
 </header>
@@ -692,14 +709,14 @@ p { margin: 0; }
 
         <h4 class="pkg-h">Debian / Ubuntu / Mint</h4>
         <div class="install">
-          <pre class="code" data-ver>sudo apt install ./libstormenginev2_2.3.0_amd64.deb</pre>
-          <button class="copy" type="button" data-ver data-copy="sudo apt install ./libstormenginev2_2.3.0_amd64.deb">Copy</button>
+          <pre class="code" data-ver>sudo apt install ./libstormenginev2_2.8.0_amd64.deb</pre>
+          <button class="copy" type="button" data-ver data-copy="sudo apt install ./libstormenginev2_2.8.0_amd64.deb">Copy</button>
         </div>
 
         <h4 class="pkg-h">Windows (x64, MinGW-w64)</h4>
         <div class="install">
-          <pre class="code" data-ver>unzip stormengine2-2.3.0-win64.zip</pre>
-          <button class="copy" type="button" data-ver data-copy="unzip stormengine2-2.3.0-win64.zip">Copy</button>
+          <pre class="code" data-ver>unzip stormengine2-2.8.0-win64.zip</pre>
+          <button class="copy" type="button" data-ver data-copy="unzip stormengine2-2.8.0-win64.zip">Copy</button>
         </div>
         <p class="install-note">No installer. Unzip it, build with <code>-Iinclude</code> <code>-Llib</code> <code>-lstormenginev2</code>, and copy <code>bin\</code> beside your <code>.exe</code>. MSVC is not supported &mdash; the ABI is GCC's.</p>
 
@@ -797,7 +814,7 @@ p { margin: 0; }
    behind something that blocks the call should still read a working page with
    a real version on it, not an error. */
 (function () {
-  var BAKED = '2.3.0';
+  var BAKED = '2.8.0';
   var marked = document.querySelectorAll('[data-ver]');
   if (!marked.length || !window.fetch) return;
 

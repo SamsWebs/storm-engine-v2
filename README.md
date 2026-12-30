@@ -2,7 +2,7 @@
 
 A lightweight, ECS-based 2D game engine built on SDL2 - made for game jams and personal projects.
 
-> **"v2" is the second-generation engine.** The current release is **v2.1.0**, which adds circle colliders and pulls the collision math into a header with no ECS behind it - additive, no break. Before it, **v2.0.0** reset the 1.x API freeze: ten breaking changes land together so the traps they fix are gone for good rather than arriving one per release. **Upgrading from 1.x requires a rebuild, not a relink** - four structs changed size in 2.0.0 and `MAX_COMPONENTS` changed meaning without changing any size at all. Moving from 2.0.0 to 2.1.0 changes no layout and needs no rebuild. See [docs/UPGRADING.md](docs/UPGRADING.md) to migrate, [CHANGELOG.md](CHANGELOG.md) for what changed, and [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for what remains.
+> **"v2" is the second-generation engine.** The current release is **v2.3.1**, which adds the pack file — a game's assets in one opaque file, `PackWriter` on the build-tool side, `PackReader` plus `AssetStore` pack overloads in the game, header-only, SDL-free, exception-free — and the shaderless `LightingOverlay` from 2.3.0, both additive, no break. Before those, **2.0.0** reset the 1.x API freeze: ten breaking changes land together so the traps they fix are gone for good rather than arriving one per release. **Upgrading from 1.x requires a rebuild, not a relink** - four structs changed size in 2.0.0 and `MAX_COMPONENTS` changed meaning without changing any size at all. Moving from 2.0.0 to 2.3.1 changes `AssetStore`'s size (pack-loaded fonts now carry their blob), so games rebuild against the new headers; nothing else in the 2.x line changes layout. See [docs/UPGRADING.md](docs/UPGRADING.md) to migrate, [CHANGELOG.md](CHANGELOG.md) for what changed, and [KNOWN_ISSUES.md](KNOWN_ISSUES.md) for what remains.
 
 ![Storm Engine v2 platformer example](examples/platformer/screenshot.png)
 
@@ -14,6 +14,7 @@ A lightweight, ECS-based 2D game engine built on SDL2 - made for game jams and p
 - **Box collider** components with debug overlay
 - **Contact detection** - AABB overlaps reported as `Contact{a, b, normal, depth}`, with begin/end callbacks and a pair filter that is where layers, masks and sensors live (`<stormengine2/systems/contact.h>`)
 - **Asset store** for textures, fonts and sounds
+- **Pack file** - one-file asset container: `PackWriter` assembles blobs (a build tool), `PackReader` reads them back by name; no compression, no encryption, header-only and SDL-free (`<stormengine2/packFile.h>`)
 - **Text drawing** - `Text::Draw` / `DrawCentred` / `Measure` over SDL_ttf, header-only and null-safe (`<stormengine2/text.h>`)
 - **Game state machine** for managing scenes, with frame pacing built in (`GameState::CapFrameRate()`)
 - **Logger** utility
@@ -21,10 +22,11 @@ A lightweight, ECS-based 2D game engine built on SDL2 - made for game jams and p
 - **Gamepad** support - an `SDL_GameController` wrapper with edge-detected `Pressed`/`Released` and a configurable stick deadzone (`<stormengine2/input/gamepad.h>`), used by the shooter, strategy and sports examples
 - **Virtual gamepad** for touch devices - d-pad + action-button layout, pure and spec'd (`<stormengine2/input/virtualGamepad.h>`), driven by `examples/android-platformer`
 - **Action mapping** - bind one game action across the keyboard, gamepad, virtual gamepad and touch at once, with one edge per action rather than four (`<stormengine2/input/actionMap.h>`, new in 2.0.0)
+- **Asset packs and player overrides** - one `LoadPack` call, then every path-based load comes from the pack when it is there and the loose file when it is not, so a partial pack still works and no call site changes (`<stormengine2/assetPath.h>`, see [docs/assets.md](docs/assets.md))
 - **UDP networking** - host/join LAN play: reliable + unreliable chunks, kick/ban/timeout, snapshot replication with per-client deltas and a prediction cache (`<stormengine2/net/net.h>`, see [docs/networking.md](docs/networking.md))
 - Built-in **tile map editor** with drag-to-paint, drag-to-erase, and layer support
 - Example games: platformer, shooter (*1945*, a vertical shoot-'em-up with menu, HUD and controller support), strategy (*Realms*, a *Dragon Force*-style campaign map with pushed side-on battles - artwork downloaded separately, see below), puzzle, JRPG, sports, Android platformer, Switch platformer, and networking demos (netchat, netrepl, netplay-checkers)
-- Platforms: Linux, Nintendo Switch (source builds), Android (source builds, verified on hardware); iOS possible via the same SDL layer
+- Platforms: Linux, Nintendo Switch (source builds, cross-compile and link verified), Android (source builds, verified on hardware); iOS possible via the same SDL layer
 
 ## Collision math without the ECS
 
@@ -146,12 +148,14 @@ Each is throttled independently and stays silent afterward, so it will not flood
 
 Pre-built `.deb` packages are available on the [Releases](https://github.com/WillSams/storm-engine-v2/releases) page.
 
-**Supported baseline: SDL2 2.0.10 or newer**, which means Ubuntu 20.04 / Linux
-Mint 20 and up, and Debian 11 (bullseye) and up. Both architectures are checked
-against `ubuntu:20.04`, `debian:bullseye`, `debian:bookworm`, `ubuntu:22.04` and
-`ubuntu:24.04` on every release -- the package is installed in each and its
-library checked for unresolved libraries, so this is a tested claim rather than
-an intention.
+**Supported baseline: SDL2 2.0.10 or newer for source consumers** — the engine
+still compiles and runs against Ubuntu 20.04 / Linux Mint 20's SDL headers.
+The **binary** `.deb` floor is higher: Ubuntu 22.04 / Debian 12 (bookworm) and
+up, because the release is built on a bookworm toolchain whose libc and
+libstdc++ the older distros cannot load. Both architectures are checked
+against `debian:bookworm`, `ubuntu:22.04` and `ubuntu:24.04` on every release
+-- the package is installed in each and its library checked for unresolved
+libraries, so this is a tested claim rather than an intention.
 
 ### Debian / Ubuntu / Linux Mint (amd64)
 
@@ -173,6 +177,23 @@ sudo apt install ./libstormenginev2_<version>_amd64.deb
 ```bash
 sudo apt install ./libstormenginev2_<version>_arm64.deb
 ```
+
+### If `apt` refuses the package: `libc6 (>= 2.32)` is not satisfied
+
+This is the expected failure on an older distro, and it is not a broken
+package. The `.deb` is built on Debian 12 (bookworm), so its library needs a
+newer glibc and libstdc++ than Ubuntu 20.04, Debian 10/11, Mint 20 or RHEL 8
+provide. `apt` is correctly refusing to install a library that cannot load.
+
+**Building from source is the fix, and on those distros it produces a library
+with a far lower floor** -- no SDL downgrade and no new compiler required. The
+source has been verified building and passing its full test suite on GCC 9.4 /
+glibc 2.31; a library built that way needs only glibc 2.14 and libstdc++
+3.4.21. [Building from Source](#building-from-source) below has the commands.
+
+Do not reach for `dpkg --force-depends` or hand-extracting the `.deb`. Both
+appear to work and then fail at load time instead, which is a worse bug report
+than the one you started with.
 
 ### Windows (x64, MinGW-w64)
 
@@ -248,6 +269,34 @@ g++ -std=c++17 mygame.cpp $(pkg-config --cflags --libs stormengine2) -o mygame
 > `DSO missing from command line`, because it will not let your game borrow the
 > engine's transitive libraries. `pkg-config` emits the full set.
 
+#### At a custom `PREFIX`, add `-Wl,-rpath`
+
+`pkg-config` emits `-L${libdir}` but **no matching rpath**. With the default
+`/usr/local/lib` that is invisible, because it is on the default search path.
+At a prefix you chose, it is not, and the dynamic loader may resolve a
+*different* copy of `libstormenginev2.so` that is already installed
+system-wide:
+
+```bash
+g++ -std=c++17 mygame.cpp -o mygame \
+    -Wl,-rpath,$HOME/.local/stormengine2/lib \
+    $(pkg-config --cflags --libs stormengine2)
+```
+
+This fails silently rather than loudly, which is what makes it worth stating.
+The game compiles against the headers at your prefix and links cleanly, then
+loads whatever `libstormenginev2.so` the loader finds first — an older one
+installed system-wide, say. **Your own version banner will not reveal it:**
+`kEngineVersion` is a `constexpr` in a header, so it is baked into your game at
+compile time and the engine library exports no such symbol. A game can print
+`v2.7.0` while running against a library from months earlier.
+
+Check which one you actually got:
+
+```bash
+ldd ./mygame | grep stormengine2
+```
+
 ## Building from Source
 
 ### Prerequisites
@@ -267,10 +316,18 @@ sudo apt update && sudo apt install -y \
 git submodule update --init vendor/android/tinyxml2
 ```
 
-Without it the build stops at the first `#include "tinyxml2.h"`. It is under
-`vendor/android/` because Android vendored it first, not because Android is the
-only user -- the Linux, Windows and Android builds all compile this same pinned
-copy now, and `libtinyxml2-dev` is no longer a build dependency on any of them.
+Without it the build compiles the other fifteen engine sources and then stops
+with:
+
+```
+make: *** No rule to make target '/path/to/storm-engine-v2/vendor/android/tinyxml2/tinyxml2.cpp',
+needed by 'common/tinyxml2.o'.  Stop.
+```
+
+It is under `vendor/android/` because Android vendored it first, not because
+Android is the only user -- the Linux, Windows and Android builds all compile
+this same pinned copy now, and `libtinyxml2-dev` is no longer a build
+dependency on any of them.
 
 Install [Igloo](https://github.com/codewars/igloo) (test framework):
 
@@ -287,9 +344,28 @@ sudo cmake --build . --target install
 ### Build & install the library
 
 ```bash
-make -f Makefile.debian
+make -f Makefile.debian target
 sudo make -f Makefile.debian install
 ```
+
+Note `target`, not a bare `make -f Makefile.debian`. The **default** goal is
+`all: test-target run-test target`, so the bare form builds the entire spec
+suite first — which needs the Igloo/snowhouse install above and takes several
+minutes before it produces a library. `target` builds the library alone and
+needs no test framework; the two are independent.
+
+**Without root**, install into a prefix you own instead. `install` honours
+`PREFIX`, so this never touches `/usr/local`:
+
+```bash
+make -f Makefile.debian target
+make -f Makefile.debian install PREFIX=$HOME/.local/stormengine2
+export PKG_CONFIG_PATH=$HOME/.local/stormengine2/lib/pkgconfig
+```
+
+Then link your game with an explicit rpath — see
+[Building a game against the installed engine](#building-a-game-against-the-installed-engine)
+for why pkg-config alone is not enough at a custom prefix.
 
 ### Run the tests
 
@@ -445,6 +521,74 @@ With more than one source bound to an action, the action goes down when the **fi
 
 Keyboard and gamepad edges are taken from those classes rather than recomputed, so a key pressed and released inside a single frame is still seen as a press. Deriving edges from the held state alone would drop fast taps silently - which is why `Keyboard` tracks presses separately in the first place.
 
+### InputHub: one poll for the whole process
+
+`ActionMap` answers *what an action means*. It deliberately does not answer
+*who drains SDL's event queue*, and that gap is where every game went wrong.
+A game that calls `SDL_PollEvent` in each state gets three defects at once:
+
+- the queue is drained by whichever state is on top, so a state pushed
+  **underneath** freezes - a pad plugged in while a child screen is up is
+  never enumerated;
+- hot-plug state is per-state, so two states disagree about whether a pad
+  exists;
+- edges are shared, so a new screen inherits the previous screen's *was
+  down* and a player who holds a key through a screen change gets a
+  fabricated press or release.
+
+`InputHub` splits those apart. It owns the devices and the poll; each state
+still owns its own `ActionMap`.
+
+```cpp
+InputHub input;                     // one per process, in your main
+
+// in your main loop, once per frame, BEFORE any state's update():
+input.Poll();                       // the only SDL_PollEvent in the game
+if (input.SawQuit()) break;         // no state can miss the close request
+input.UpdateMaps();                 // every registered map gets this frame
+```
+
+```cpp
+// in a state, which owns its map and registers it
+class PlayState : public GameState {
+  enum class Action { Left, Fire, Roll };
+  ActionMap actions_;
+
+  PlayState(..., InputHub *input, ...) {
+    ActionBinding fire;
+    fire.key = SDL_SCANCODE_SPACE;
+    fire.pad = GamepadButton::A;
+    actions_.Bind(static_cast<int>(Action::Fire), fire);
+    input->RegisterMap(&actions_);
+  }
+
+  void processInput() override {
+    if (actions_.WasPressed(static_cast<int>(Action::Left))) MoveLeft();
+  }
+
+  bool onExit() override {
+    input_->UnregisterMap(&actions_);
+    return true;
+  }
+};
+```
+
+**One device, many edges.** This works because `Keyboard` clears only its
+*edges* in `BeginFrame()` and not its held state, so within a frame those
+bits can be read any number of times without being consumed. N maps reading
+the same press is therefore safe, and each map's own `down`/`pressed` is what
+gives a new screen a clean edge state. Sharing the device while separating
+the edges is the design; the other arrangement is the bug.
+
+`examples/shooter` is the adopter: one `InputHub` in `Game`, one `ActionMap`
+per state, and **one** `SDL_PollEvent` call site in the whole binary - inside
+`storm::InputHub::Poll`. It used to be one polling loop per state.
+
+Two limits worth knowing, both of which `shooter` runs into. `ActionMap`
+binds **discrete** buttons: a trigger is an analog axis and is read straight
+off `input.Pad().Current().triggerRight`. And `ActionBinding` holds one pad
+button per action, so "B or X" needs a second field that does not exist yet.
+
 ## Windows / WSL
 
 Windows is supported via a MinGW-w64 cross-compile from Linux - no Windows toolchain needed. SDL2 and its satellites are cross-built from the same vendored sources the Android build uses (`vendor/android/`), so nothing is downloaded:
@@ -460,6 +604,24 @@ The library and the spec suite cross-build; the examples are not wired into the 
 ## Nintendo Switch
 
 Switch builds use [devkitPro](https://devkitpro.org/) and produce a `.nro` homebrew file.
+
+The whole engine, `common/net/` included, cross-compiles for Switch and links
+into the `.nro`. Two things about that are worth knowing, because both were
+true of this section until recently and neither was:
+
+- **The net layer needs a platform init that only the Switch needs.** libnx
+  routes BSD sockets through the `bsd:` service, which stays inert until
+  `socketInitializeDefault()` has run; without it `socket()` returns -1 and the
+  engine used to log "failed to create non-blocking UDP socket", which reads
+  like a firewall problem. `AssetStore`/`NetSocket` now do that init, and
+  `NetSocket::Open` reports platform-init failure as its own case.
+- **A source build is a real verification, not a formality.** Cross-compiling
+  the engine for Switch is what found two latent breaks that no desktop build
+  and no dry-run could: `netSocket.cpp` had never compiled for Switch at all,
+  and `hostAddress.cpp` called `getifaddrs`, which does not exist there. Both
+  are fixed. If you change anything under `common/`, building for Switch is
+  worth it - it is the only compiler in the repo that rejects code the desktop
+  build accepts.
 
 ### Prerequisites
 

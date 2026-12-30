@@ -206,8 +206,11 @@ int NetSnapshotDelta::Create(const NetSnapshot &from, const NetSnapshot &to,
     putVarInt((int32_t)(((uint32_t)t << 16) | id));
     putVarInt(tc);
     for (int j = 0; j < tc; j++)
-      putVarInt((inFrom && fc == tc) ? td[j] - fd[j]
-                                     : td[j]); // diffs only for equal counts
+      // Modulo 2^32, matching Apply: the difference of two int32_t need not
+      // fit in one. Diffs only for equal counts.
+      putVarInt((inFrom && fc == tc)
+                    ? (int32_t)((uint32_t)td[j] - (uint32_t)fd[j])
+                    : td[j]);
   }
 
   return written;
@@ -314,7 +317,9 @@ bool NetSnapshotDelta::Apply(const NetSnapshot &from, const uint8_t *delta,
       int32_t v = 0;
       if (!getVarInt(v))
         return false;
-      values[j] = diff ? fd[j] + v : v;
+      // The difference came off the wire, so the sum is taken as unsigned: a
+      // crafted one must not overflow.
+      values[j] = diff ? (int32_t)((uint32_t)fd[j] + (uint32_t)v) : v;
     }
     if (!to.AddItem(t, id, values, count))
       return false;

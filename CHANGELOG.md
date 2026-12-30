@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- **`NetSnapshotDelta` overflowed a signed integer.** `Create` subtracted and
+  `Apply` added two `int32_t` directly, and `Apply`'s difference is read from a
+  peer's packet, so a crafted one was undefined behaviour. Both now work modulo
+  2^32; the bytes on the wire are unchanged for every delta that was defined.
+
 ## [2.8.0] - 2026-10-06
 
 ### Added

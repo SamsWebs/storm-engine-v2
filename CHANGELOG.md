@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.8.2] - 2026-12-30
+
 ### Fixed
 
 - **`NetSnapshotDelta` overflowed a signed integer.** `Create` subtracted and

@@ -494,7 +494,10 @@ jobs:
   # cross-builds SDL2, SDL_image, SDL_ttf, SDL_mixer and tinyxml2 from source.
   # It runs on tag push only, like everything else in this workflow.
   build-windows:
-    runs-on: ubuntu-latest
+    # Pinned. ubuntu-latest moved to 26.04, whose CMake 4 refuses the vendored
+    # FreeType's cmake_minimum_required(3.0). Unpin once the vendored
+    # dependencies configure and compile there.
+    runs-on: ubuntu-24.04
     needs: version
 
     steps:

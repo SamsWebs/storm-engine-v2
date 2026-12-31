@@ -133,7 +133,7 @@ $(DEPS_STAMP):
 	    -DSDL2MIXER_OPUS=OFF -DSDL2MIXER_WAVPACK=OFF \
 	    -Dtinyxml2_BUILD_TESTING=OFF \
 	    > $(BUILD)/dep-build/$$lib-configure.log 2>&1 || \
-	    { echo "configure failed for $$lib — see $(BUILD)/dep-build/$$lib-configure.log"; exit 1; }; \
+	    { echo "configure failed for $$lib — see $(BUILD)/dep-build/$$lib-configure.log"; tail -n 30 $(BUILD)/dep-build/$$lib-configure.log; exit 1; }; \
 	  cmake --build $(BUILD)/dep-build/$$lib --target install -j$$(nproc) \
 	    > $(BUILD)/dep-build/$$lib-build.log 2>&1 || \
 	    { echo "build failed for $$lib — see $(BUILD)/dep-build/$$lib-build.log"; exit 1; }; \
